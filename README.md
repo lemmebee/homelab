@@ -22,13 +22,14 @@ homelab/
 └── apps/
     ├── _template.yaml  # copy this to add a new app
     ├── adguard.yaml    # adguard.localhost      -> AdGuard Home (LAN DNS filtering)
+    ├── blob.yaml       # blob.localhost         -> Django scratchpad (gunicorn)
     ├── entrypoint.yaml # entrypoint.localhost   -> React/Vite static (nginx)
     ├── kashkul.yaml    # kashkul.localhost      -> Astro blog (node)
     └── ouioui.yaml     # ouioui.localhost       -> FastAPI (uvicorn)
 ```
 
 App source lives in **sibling directories** of this repo
-(`../entrypoint-v2`, `../kashkul`, `../ouioui`) and is used as each app's build
+(`../entrypoint-v2`, `../kashkul`, `../ouioui`, `../blob`) and is used as each app's build
 context. This repo only holds orchestration.
 
 ## How routing works
@@ -174,6 +175,7 @@ Then open:
 | App        | This machine                | Phone / LAN              |
 |------------|-----------------------------|--------------------------|
 | adguard    | http://adguard.localhost    | http://adguard.local     |
+| blob       | http://blob.localhost       | http://blob.local        |
 | entrypoint | http://entrypoint.localhost | http://entrypoint.local  |
 | kashkul    | http://kashkul.localhost    | http://kashkul.local     |
 | ouioui     | http://ouioui.localhost     | http://ouioui.local      |
@@ -215,6 +217,9 @@ If the app has no Dockerfile, add one to its source dir first (see
 - **entrypoint** is built static and served by nginx; its Vite `base` is
   overridden to `/` at build time (it defaults to `/entrypoint-v2/` for GitHub
   Pages).
+- **blob** keeps its SQLite DB, uploads, generated thumbnails and signing key
+  in the `blob-data` named volume at `/data`. Nothing about it lives in the
+  image, so `make rollout app=blob` is safe and `make clean` is not.
 - **adguard** keeps its config and query log in `./data/adguard` (bind mount,
   gitignored), so `make clean` does not wipe the filter setup. It is the only
   app that publishes a host port besides traefik.
