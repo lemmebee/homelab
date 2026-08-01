@@ -1,0 +1,26 @@
+# blob — Django scratchpad for text, images and links (gunicorn, port 8000)
+# Everything the app owns (SQLite database, uploads, generated thumbnails,
+# the signing key) lives in the blob-data volume, so the image stays
+# disposable. `make clean` destroys that volume: it is the only copy.
+services:
+  blob:
+    build:
+      context: ../../blob
+    image: homelab/blob:latest
+    container_name: blob
+    restart: unless-stopped
+    environment:
+      - DATA_DIR=/data
+      - TZ=${TZ:-Europe/Paris}
+    volumes:
+      - blob-data:/data
+    # Routing lives in ../dynamic/routes.yaml (traefik file provider).
+    networks:
+      - web
+
+volumes:
+  blob-data:
+
+networks:
+  web:
+    name: homelab
