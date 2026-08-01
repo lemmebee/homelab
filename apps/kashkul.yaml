@@ -1,6 +1,7 @@
 # kashkul — Astro blog with admin editor (node, port 4321)
 # Content lives on the host so posts/media survive rebuilds and the admin
-# editor writes back to your working tree.
+# editor writes back to your working tree. The image runs as uid 1000 (see its
+# Dockerfile) so files it creates in those mounts stay owned by the host user.
 services:
   kashkul:
     build:
