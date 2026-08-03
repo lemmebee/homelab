@@ -31,6 +31,37 @@ APPS=(
 
 [ "$(id -u)" = 0 ] || { echo "must run as root (docker volume data is root-owned): sudo $0" >&2; exit 1; }
 
+# Apps this script has stopped and not started again yet. A run killed midway
+# would otherwise leave one down until someone noticed, and for adguard that
+# means no DNS for the whole house, so the trap below restarts them whatever
+# happens.
+STOPPED=()
+
+# Half-built archive of the app being worked on right now.
+TMPFILES=()
+
+restart_stopped() {
+  local app rc=0
+  [ "${#STOPPED[@]}" -gt 0 ] || return 0
+  for app in "${STOPPED[@]}"; do
+    if ! docker start "$app" >/dev/null; then
+      echo "  WARNING: $app is still stopped, start it by hand" >&2
+      rc=1
+    fi
+  done
+  STOPPED=()
+  return $rc
+}
+
+cleanup() {
+  [ "${#TMPFILES[@]}" -gt 0 ] && rm -f "${TMPFILES[@]}"
+  TMPFILES=()
+  restart_stopped
+}
+
+trap 'cleanup' EXIT
+trap 'echo "interrupted, restarting apps" >&2; cleanup; exit 130' INT TERM
+
 # Host paths of the container's read-write mounts, one "source<TAB>destination"
 # line each. The destination is what names the archive's top-level dirs.
 rw_mounts() {
@@ -46,33 +77,60 @@ label_for() {
 
 archive() {
   local app=$1 dir=$2 stamp=$3
-  local out="$dir/$app-$stamp.tar.gz" tmp="$dir/.$app-$stamp.tar"
+  local out="$dir/$app-$stamp.tar.gz"
+  local tmp="$dir/.$app-$stamp.tar" gz="$dir/.$app-$stamp.tar.gz"
   local first=1 src dst label
 
+  # Both work files are hidden and carry the app prefix, so nothing half-built
+  # can ever match the glob prune and restore use.
+  TMPFILES=("$tmp" "$gz")
+
+  # Every failure is checked by hand: this runs inside `backup_app ... || rc=$?`,
+  # which switches errexit off for everything nested under it, so a failing tar
+  # would otherwise sail through and leave prune deleting good archives to make
+  # room for a broken one.
   while IFS=$'\t' read -r src dst; do
     [ -n "$src" ] || continue
     label=$(label_for "$dst")
     # -c for the first mount, -r to append the rest into the same archive.
     # --transform re-roots each mount's "." under its own label dir.
-    tar "$([ $first = 1 ] && echo -cf || echo -rf)" "$tmp" \
-      --transform="s,^\\.,$label," -C "$src" .
+    if ! tar "$([ $first = 1 ] && echo -cf || echo -rf)" "$tmp" \
+      --transform="s,^\\.,$label," -C "$src" .; then
+      echo "  tar failed on $src" >&2
+      rm -f "$tmp"
+      return 1
+    fi
     first=0
   done < <(rw_mounts "$app")
 
   [ $first = 0 ] || { echo "  no read-write mounts, nothing to back up"; return 0; }
 
-  gzip -c "$tmp" >"$out"
+  if ! gzip -c "$tmp" >"$gz"; then
+    echo "  gzip failed, archive not written" >&2
+    return 1
+  fi
   rm -f "$tmp"
-  chown --reference="$dir" "$out"
+  chown --reference="$dir" "$gz"
+
+  # Rename last. A file under the real name is therefore always a complete
+  # archive: a run killed during tar or gzip leaves only hidden work files,
+  # never a truncated .tar.gz that prune would count as a good backup.
+  mv "$gz" "$out"
+  TMPFILES=()
   echo "  $out ($(du -h "$out" | cut -f1))"
 }
 
 # Keep the newest $KEEP archives, drop older ones. Names are
 # <app>-YYYYmmdd-HHMMSS.tar.gz, so a reverse name sort is newest first.
 prune() {
-  local app=$1 dir=$2 old
-  mapfile -t old < <(ls -1 "$dir/$app-"*.tar.gz 2>/dev/null | sort -r | tail -n "+$((KEEP + 1))")
-  [ "${#old[@]}" -gt 0 ] || return 0
+  local app=$1 dir=$2 all old
+  # A glob rather than `ls`, so no filename ever goes through a text pipe.
+  # Globs sort ascending, so the oldest are the ones the newest $KEEP leave over.
+  shopt -s nullglob
+  all=("$dir/$app-"*.tar.gz)
+  shopt -u nullglob
+  [ "${#all[@]}" -gt "$KEEP" ] || return 0
+  old=("${all[@]:0:${#all[@]} - KEEP}")
   rm -f "${old[@]}"
   echo "  pruned ${#old[@]} archive(s) past the last $KEEP"
 }
@@ -89,15 +147,24 @@ backup_app() {
   # if the repo's own .gitignore does not mention backups/.
   printf '*\n' >"$dir/.gitignore"
   chown --reference="$root" "$dir" "$dir/.gitignore"
-  # Half-written archive left behind by an earlier interrupted run.
-  rm -f "$dir/.$app-"*.tar
+  # Work files an earlier run was killed too abruptly to clean up itself.
+  # Only ever matches this app's hidden .tar/.tar.gz, never .gitignore.
+  rm -f "$dir/.$app-"*
 
   running=$(docker inspect -f '{{.State.Running}}' "$app")
-  if [ "$running" = true ]; then docker stop -t 30 "$app" >/dev/null; fi
+  if [ "$running" = true ]; then
+    if ! docker stop -t 30 "$app" >/dev/null; then
+      echo "  could not stop, backed up nothing" >&2
+      return 1
+    fi
+    STOPPED+=("$app")
+  fi
 
   archive "$app" "$dir" "$(date +%Y%m%d-%H%M%S)" || rc=$?
 
-  if [ "$running" = true ]; then docker start "$app" >/dev/null; fi
+  # Restart before anything else can fail, and let the trap deal with it if
+  # this run is killed between the stop above and here.
+  if [ "$running" = true ]; then restart_stopped || rc=1; fi
   if [ $rc = 0 ]; then prune "$app" "$dir"; fi
   return $rc
 }

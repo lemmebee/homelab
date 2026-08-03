@@ -6,4 +6,7 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+# Absolute path, like homelab-mdns.service: systemd has no notion of where this
+# repo lives. Move or rename the clone and this needs editing, then
+# `make backup-install` again.
 ExecStart=/home/lemmebee/sources/homelab/scripts/backup.sh

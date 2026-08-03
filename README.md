@@ -204,15 +204,21 @@ pulled image with no source repo, so its backups live here in `./backups/`.
 Every `backups/` dir gets a self-ignoring `.gitignore`, so archives never show
 up in `git status`.
 
-What gets archived is read from the running containers: **every read-write
+What gets archived is read from the containers themselves: **every read-write
 mount** a container has, named volume or bind mount. Nothing to keep in sync
 per app. Read-only mounts are skipped (they are inputs, not state), and
-`entrypoint` is not backed up because it holds no data.
+`entrypoint` is not backed up because it holds no data. A container that is
+currently down is still archived, its data is on disk either way.
 
-Each app is **stopped for the few seconds its archive takes**, then started
-again, so a SQLite database is never copied mid-write. Apps that were already
-stopped stay stopped. The whole run is a handful of seconds, at 04:00 on
-Sunday.
+Each running app is **stopped for the few seconds its archive takes**, then
+started again, so a SQLite database is never copied mid-write. Apps that were
+already stopped stay stopped, and a run killed midway restarts whatever it had
+stopped before exiting.
+
+The timer fires Sunday at 04:00 plus a random delay of up to 15 minutes, so
+the apps do not all contend with whatever else runs at exactly 04:00. If the
+machine was off when a run was due, `Persistent=true` runs it once shortly
+after the next boot. The whole run takes a handful of seconds.
 
 ```sh
 make backup-install   # install + enable the weekly timer (once, needs sudo)
@@ -234,15 +240,48 @@ Archives are named `<app>-YYYYmmdd-HHMMSS.tar.gz`, with one top-level dir per
 mount, named after the mount's path inside the container (`/data` →
 `data/`, `/app/src/content` → `app_src_content/`).
 
-To restore, stop the app and unpack the dir you want back over its mount:
+To restore, stop the app and unpack each archive dir back over the host path
+that mount came from. Ask the container where that is, it is the same lookup
+the backup does:
+
+```sh
+docker inspect -f '{{range .Mounts}}{{if .RW}}{{.Destination}} = {{.Source}}
+{{end}}{{end}}' kashkul
+# /app/public/media = /home/lemmebee/sources/kashkul/public/media
+# /app/src/content  = /home/lemmebee/sources/kashkul/src/content
+```
+
+Turn each `Destination` into its archive dir the way the script does (drop the
+leading `/`, swap the rest for `_`), then extract that dir into the matching
+`Source`. Always unpack somewhere harmless first and look at it.
+
+```sh
+tar -tzf ../kashkul/backups/kashkul-20260803-040000.tar.gz | head   # what is in there
+```
+
+A bind mount restores straight onto the host path, no root needed if you own it:
+
+```sh
+docker stop kashkul
+tar -xzf ../kashkul/backups/kashkul-20260803-040000.tar.gz \
+  -C /home/lemmebee/sources/kashkul/src/content \
+  --strip-components=1 app_src_content
+docker start kashkul
+```
+
+A named volume lives under `/var/lib/docker/volumes/<volume>/_data`, which is
+root-owned, so that one needs `sudo`:
 
 ```sh
 docker stop blob
-tar -xzf ../blob/backups/blob-20260803-040000.tar.gz -C /tmp        # inspect first
 sudo tar -xzf ../blob/backups/blob-20260803-040000.tar.gz \
-  -C /var/lib/docker/volumes/homelab_blob-data/_data --strip-components=1 data
+  -C /var/lib/docker/volumes/homelab_blob-data/_data \
+  --strip-components=1 data
 docker start blob
 ```
+
+Both commands **merge** into what is already there rather than replacing it.
+To restore a mount to exactly its archived state, empty the target first.
 
 The script needs root (named-volume data under `/var/lib/docker/volumes` is
 root-owned), which is why `make backup` calls `sudo`.
