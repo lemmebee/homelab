@@ -5,6 +5,7 @@
 #   4. add a router + service for it in ../dynamic/routes.yaml (see existing)
 #   5. make rollout app=<name>   ->   live at http://<name>.localhost
 #   6. sudo systemctl restart homelab-mdns   ->   http://<name>.local on the LAN
+#   7. if it keeps data, add it to APPS in ../scripts/backup.sh (weekly backup)
 services:
   NAME:
     build:
