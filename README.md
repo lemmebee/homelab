@@ -220,6 +220,16 @@ make backup           # run one now
 make backup-status    # next run + last result
 ```
 
+Logs live in the journal, but only for runs systemd started: a manual
+`sudo scripts/backup.sh` prints to your terminal and is not recorded. To
+exercise the real thing, start the unit instead of the script:
+
+```sh
+sudo systemctl start homelab-backup.service   # run it the way the timer does
+journalctl -u homelab-backup.service -n 50    # last run
+journalctl -u homelab-backup.service -f       # follow live
+```
+
 Archives are named `<app>-YYYYmmdd-HHMMSS.tar.gz`, with one top-level dir per
 mount, named after the mount's path inside the container (`/data` →
 `data/`, `/app/src/content` → `app_src_content/`).

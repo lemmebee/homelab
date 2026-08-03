@@ -14,8 +14,9 @@
 # Runs weekly under systemd, see homelab-backup.timer and `make backup-install`.
 set -euo pipefail
 
-REPO="$(dirname "$(readlink -f "$0")")/.."
-KEEP=7   # archives kept per app, one per week
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+SRC="$(dirname "$REPO")"   # where the app source repos sit, siblings of this one
+KEEP=7                     # archives kept per app, one per week
 
 # Which apps have data, and which directory owns their backups/ dir.
 # App source lives in a sibling repo, so backups sit next to it. adguard is the
@@ -23,9 +24,9 @@ KEEP=7   # archives kept per app, one per week
 # Apps missing from this list hold no state (entrypoint is a static build).
 APPS=(
   "adguard:$REPO"
-  "blob:$REPO/../blob"
-  "kashkul:$REPO/../kashkul"
-  "ouioui:$REPO/../ouioui"
+  "blob:$SRC/blob"
+  "kashkul:$SRC/kashkul"
+  "ouioui:$SRC/ouioui"
 )
 
 [ "$(id -u)" = 0 ] || { echo "must run as root (docker volume data is root-owned): sudo $0" >&2; exit 1; }
