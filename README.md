@@ -16,7 +16,9 @@ homelab/
 ├── Makefile            # up / down / rollout / logs helpers
 ├── scripts/
 │   ├── mdns-aliases.sh      # publishes <app>.local for the LAN
-│   └── homelab-mdns.service # systemd unit for it (make mdns-install)
+│   ├── homelab-mdns.service # systemd unit for it (make mdns-install)
+│   ├── backup.sh            # weekly per-app data archive
+│   └── homelab-backup.*     # systemd service + timer for it (make backup-install)
 ├── .env.example        # secrets + host settings referenced by apps (copy to .env)
 ├── data/               # gitignored app state kept on the host (adguard config)
 └── apps/
@@ -192,6 +194,49 @@ make rollout app=ouioui
 
 This rebuilds the image and recreates only that container.
 
+## Backups
+
+`scripts/backup.sh` archives every app's data once a week and keeps the **last
+7 archives** per app. Each app's backups land in a `backups/` dir next to that
+app's source (`../blob/backups/`, `../ouioui/backups/`, `../kashkul/backups/`),
+so an app and its data stay together. `adguard` is the exception: it is a
+pulled image with no source repo, so its backups live here in `./backups/`.
+Every `backups/` dir gets a self-ignoring `.gitignore`, so archives never show
+up in `git status`.
+
+What gets archived is read from the running containers: **every read-write
+mount** a container has, named volume or bind mount. Nothing to keep in sync
+per app. Read-only mounts are skipped (they are inputs, not state), and
+`entrypoint` is not backed up because it holds no data.
+
+Each app is **stopped for the few seconds its archive takes**, then started
+again, so a SQLite database is never copied mid-write. Apps that were already
+stopped stay stopped. The whole run is a handful of seconds, at 04:00 on
+Sunday.
+
+```sh
+make backup-install   # install + enable the weekly timer (once, needs sudo)
+make backup           # run one now
+make backup-status    # next run + last result
+```
+
+Archives are named `<app>-YYYYmmdd-HHMMSS.tar.gz`, with one top-level dir per
+mount, named after the mount's path inside the container (`/data` →
+`data/`, `/app/src/content` → `app_src_content/`).
+
+To restore, stop the app and unpack the dir you want back over its mount:
+
+```sh
+docker stop blob
+tar -xzf ../blob/backups/blob-20260803-040000.tar.gz -C /tmp        # inspect first
+sudo tar -xzf ../blob/backups/blob-20260803-040000.tar.gz \
+  -C /var/lib/docker/volumes/homelab_blob-data/_data --strip-components=1 data
+docker start blob
+```
+
+The script needs root (named-volume data under `/var/lib/docker/volumes` is
+root-owned), which is why `make backup` calls `sudo`.
+
 ## Add a new app
 
 1. `cp apps/_template.yaml apps/myapp.yaml`
@@ -203,6 +248,9 @@ This rebuilds the image and recreates only that container.
 5. `make rollout app=myapp` → live at `http://myapp.localhost`.
 6. `sudo systemctl restart homelab-mdns` → also live at `http://myapp.local`
    for the rest of the LAN.
+7. If the app keeps data, add it to `APPS` in `scripts/backup.sh` so it gets
+   archived weekly. Its mounts are picked up automatically; the list only says
+   which directory owns its `backups/`.
 
 If the app has no Dockerfile, add one to its source dir first (see
 `../entrypoint-v2/Dockerfile` for a static-SPA example).

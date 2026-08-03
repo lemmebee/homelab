@@ -1,6 +1,6 @@
 DC := docker compose
 
-.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status dns-ip dns-test
+.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status dns-ip dns-test backup backup-install backup-status
 
 up:            ## Start proxy + all apps
 	$(DC) up -d
@@ -44,6 +44,19 @@ dns-test:      ## Check AdGuard answers and filters. host=<name> to test one nam
 	dig +short @$$ip $(or $(host),example.com); \
 	echo "blocked sample (expect 0.0.0.0 or empty):"; \
 	dig +short @$$ip doubleclick.net
+
+backup:        ## Back up all app data now (stops each app for a few seconds)
+	sudo scripts/backup.sh
+
+backup-install: ## Install the weekly backup timer (needs sudo, once)
+	sudo cp scripts/homelab-backup.service /etc/systemd/system/homelab-backup.service
+	sudo cp scripts/homelab-backup.timer /etc/systemd/system/homelab-backup.timer
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now homelab-backup.timer
+
+backup-status: ## Show next backup run and the last result
+	@systemctl list-timers homelab-backup.timer --no-pager
+	@systemctl status homelab-backup.service --no-pager || true
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
