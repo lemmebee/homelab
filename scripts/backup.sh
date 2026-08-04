@@ -27,6 +27,7 @@ APPS=(
   "blob:$SRC/blob"
   "kashkul:$SRC/kashkul"
   "ouioui:$SRC/ouioui"
+  "tldraw:$SRC/tldraw"
 )
 
 [ "$(id -u)" = 0 ] || { echo "must run as root (docker volume data is root-owned): sudo $0" >&2; exit 1; }
