@@ -27,11 +27,12 @@ homelab/
     ├── blob.yaml       # blob.localhost         -> Django scratchpad (gunicorn)
     ├── entrypoint.yaml # entrypoint.localhost   -> React/Vite static (nginx)
     ├── kashkul.yaml    # kashkul.localhost      -> Astro blog (node)
-    └── ouioui.yaml     # ouioui.localhost       -> FastAPI (uvicorn)
+    ├── ouioui.yaml     # ouioui.localhost       -> FastAPI (uvicorn)
+    └── tldraw.yaml     # tldraw.localhost       -> whiteboard (node)
 ```
 
 App source lives in **sibling directories** of this repo
-(`../entrypoint-v2`, `../kashkul`, `../ouioui`, `../blob`) and is used as each app's build
+(`../entrypoint-v2`, `../kashkul`, `../ouioui`, `../blob`, `../tldraw`) and is used as each app's build
 context. This repo only holds orchestration.
 
 ## How routing works
@@ -181,6 +182,7 @@ Then open:
 | entrypoint | http://entrypoint.localhost | http://entrypoint.local  |
 | kashkul    | http://kashkul.localhost    | http://kashkul.local     |
 | ouioui     | http://ouioui.localhost     | http://ouioui.local      |
+| tldraw     | http://tldraw.localhost     | http://tldraw.local      |
 | traefik    | http://traefik.localhost    | http://traefik.local     |
 
 ## Rollout a new version
@@ -317,6 +319,13 @@ If the app has no Dockerfile, add one to its source dir first (see
 - **blob** keeps its SQLite DB, uploads, generated thumbnails and signing key
   in the `blob-data` named volume at `/data`. Nothing about it lives in the
   image, so `make rollout app=blob` is safe and `make clean` is not.
+- **tldraw** is a self-hosted whiteboard. There is no official one: upstream
+  ships a React SDK whose multiplayer backend targets Cloudflare, so
+  `../tldraw` wraps it in a small node server that keeps the drawing on the
+  server rather than in one browser. The snapshot and any pasted images live
+  in the `tldraw-data` volume at `/data`. Set `TLDRAW_LICENSE_KEY` in `.env`
+  to drop the "get a license" notice; it is a build arg, so it needs
+  `make rollout app=tldraw` rather than a restart.
 - **adguard** keeps its config and query log in `./data/adguard` (bind mount,
   gitignored), so `make clean` does not wipe the filter setup. It is the only
   app that publishes a host port besides traefik.
