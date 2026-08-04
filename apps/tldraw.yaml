@@ -1,0 +1,35 @@
+# tldraw — self-hosted infinite whiteboard (node, port 8090)
+# There is no official self-hosted tldraw: upstream ships a React SDK and its
+# multiplayer backend targets Cloudflare only. ../../tldraw is a small app
+# around the SDK that keeps the drawing on the server instead of in one
+# browser's IndexedDB.
+#
+# The snapshot and any pasted images live in the tldraw-data volume at /data,
+# so the image stays disposable. `make clean` destroys that volume: it is the
+# only copy apart from the weekly backup.
+services:
+  tldraw:
+    build:
+      context: ../../tldraw
+      args:
+        # Optional, free for non-commercial use. Unset just means the canvas
+        # shows tldraw's "get a license" notice.
+        - VITE_TLDRAW_LICENSE_KEY=${TLDRAW_LICENSE_KEY:-}
+    image: homelab/tldraw:latest
+    container_name: tldraw
+    restart: unless-stopped
+    environment:
+      - DATA_DIR=/data
+      - PORT=8090
+    volumes:
+      - tldraw-data:/data
+    # Routing lives in ../dynamic/routes.yaml (traefik file provider).
+    networks:
+      - web
+
+volumes:
+  tldraw-data:
+
+networks:
+  web:
+    name: homelab

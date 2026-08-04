@@ -31,6 +31,10 @@ http:
       rule: 'HostRegexp(`^blob\..+$`)'
       entryPoints: [web]
       service: blob
+    tldraw:
+      rule: 'HostRegexp(`^tldraw\..+$`)'
+      entryPoints: [web]
+      service: tldraw
     traefik:
       rule: 'HostRegexp(`^traefik\..+$`)'
       entryPoints: [web]
@@ -57,3 +61,7 @@ http:
       loadBalancer:
         servers:
           - url: "http://blob:8000"
+    tldraw:
+      loadBalancer:
+        servers:
+          - url: "http://tldraw:8090"
