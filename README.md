@@ -25,7 +25,7 @@ homelab/
     ├── _template.yaml  # copy this to add a new app
     ├── adguard.yaml    # adguard.localhost      -> AdGuard Home (LAN DNS filtering)
     ├── blob.yaml       # blob.localhost         -> Django scratchpad (gunicorn)
-    ├── entrypoint.yaml # entrypoint.localhost   -> React/Vite static (nginx)
+    ├── entrypoint.yaml # entrypoint.localhost   -> React/Vite planner (node)
     ├── kashkul.yaml    # kashkul.localhost      -> Astro blog (node)
     ├── ouioui.yaml     # ouioui.localhost       -> FastAPI (uvicorn)
     └── tldraw.yaml     # tldraw.localhost       -> whiteboard (node)
@@ -208,9 +208,8 @@ up in `git status`.
 
 What gets archived is read from the containers themselves: **every read-write
 mount** a container has, named volume or bind mount. Nothing to keep in sync
-per app. Read-only mounts are skipped (they are inputs, not state), and
-`entrypoint` is not backed up because it holds no data. A container that is
-currently down is still archived, its data is on disk either way.
+per app. Read-only mounts are skipped (they are inputs, not state). A container
+that is currently down is still archived, its data is on disk either way.
 
 Each running app is **stopped for the few seconds its archive takes**, then
 started again, so a SQLite database is never copied mid-write. Apps that were
@@ -304,7 +303,7 @@ root-owned), which is why `make backup` calls `sudo`.
    which directory owns its `backups/`.
 
 If the app has no Dockerfile, add one to its source dir first (see
-`../entrypoint-v2/Dockerfile` for a static-SPA example).
+`../entrypoint-v2/Dockerfile` for a vite-build-then-node-serve example).
 
 ## Notes
 
@@ -313,9 +312,13 @@ If the app has no Dockerfile, add one to its source dir first (see
 - **kashkul** bind-mounts its content/media from the source tree so the admin
   editor writes back to your working copy. Runs Astro in dev mode (its current
   Dockerfile).
-- **entrypoint** is built static and served by nginx; its Vite `base` is
-  overridden to `/` at build time (it defaults to `/entrypoint-v2/` for GitHub
-  Pages).
+- **entrypoint** is built by vite and served by its own node process, which
+  keeps plans, pipelines, custom types and the saved location in one
+  `state.json` in the `entrypoint-data` volume at `/data`. It used to be a
+  static nginx build with everything in the browser's localStorage, which meant
+  a phone and a laptop saw two different schedules; the server is now the only
+  copy. A browser still holding the old localStorage data hands it over once,
+  the first time it loads against an empty volume.
 - **blob** keeps its SQLite DB, uploads, generated thumbnails and signing key
   in the `blob-data` named volume at `/data`. Nothing about it lives in the
   image, so `make rollout app=blob` is safe and `make clean` is not.

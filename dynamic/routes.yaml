@@ -52,7 +52,7 @@ http:
     entrypoint:
       loadBalancer:
         servers:
-          - url: "http://entrypoint:80"
+          - url: "http://entrypoint:8090"
     adguard:
       loadBalancer:
         servers:
