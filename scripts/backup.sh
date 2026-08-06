@@ -21,10 +21,11 @@ KEEP=7                     # archives kept per app, one per week
 # Which apps have data, and which directory owns their backups/ dir.
 # App source lives in a sibling repo, so backups sit next to it. adguard is the
 # exception: it is a pulled image with no source repo, so this repo is its home.
-# Apps missing from this list hold no state (entrypoint is a static build).
+# Apps missing from this list hold no state.
 APPS=(
   "adguard:$REPO"
   "blob:$SRC/blob"
+  "entrypoint:$SRC/entrypoint-v2"
   "kashkul:$SRC/kashkul"
   "ouioui:$SRC/ouioui"
   "tldraw:$SRC/tldraw"

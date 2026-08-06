@@ -1,4 +1,10 @@
-# entrypoint-v2 — React/Vite static SPA (nginx, port 80)
+# entrypoint-v2 — React/Vite app served by its own node process (port 8090)
+#
+# Plans, pipelines, custom types and the saved location live in the
+# entrypoint-data volume at /data, so the schedule belongs to the server and
+# not to whichever browser made it, and the image stays disposable.
+# `make clean` destroys that volume: it is the only copy apart from the
+# weekly backup.
 services:
   entrypoint:
     build:
@@ -6,9 +12,17 @@ services:
     image: homelab/entrypoint:latest
     container_name: entrypoint
     restart: unless-stopped
+    environment:
+      - DATA_DIR=/data
+      - PORT=8090
+    volumes:
+      - entrypoint-data:/data
     # Routing lives in ../dynamic/routes.yaml (traefik file provider).
     networks:
       - web
+
+volumes:
+  entrypoint-data:
 
 networks:
   web:
