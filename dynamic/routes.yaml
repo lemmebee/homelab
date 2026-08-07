@@ -23,10 +23,6 @@ http:
       rule: 'HostRegexp(`^entrypoint\..+$`)'
       entryPoints: [web]
       service: entrypoint
-    adguard:
-      rule: 'HostRegexp(`^adguard\..+$`)'
-      entryPoints: [web]
-      service: adguard
     blob:
       rule: 'HostRegexp(`^blob\..+$`)'
       entryPoints: [web]
@@ -53,10 +49,6 @@ http:
       loadBalancer:
         servers:
           - url: "http://entrypoint:8090"
-    adguard:
-      loadBalancer:
-        servers:
-          - url: "http://adguard:3000"   # admin UI; keep it off :80, traefik owns that
     blob:
       loadBalancer:
         servers:

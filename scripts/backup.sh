@@ -19,11 +19,9 @@ SRC="$(dirname "$REPO")"   # where the app source repos sit, siblings of this on
 KEEP=7                     # archives kept per app, one per week
 
 # Which apps have data, and which directory owns their backups/ dir.
-# App source lives in a sibling repo, so backups sit next to it. adguard is the
-# exception: it is a pulled image with no source repo, so this repo is its home.
+# App source lives in a sibling repo, so backups sit next to it.
 # Apps missing from this list hold no state.
 APPS=(
-  "adguard:$REPO"
   "blob:$SRC/blob"
   "entrypoint:$SRC/entrypoint-v2"
   "kashkul:$SRC/kashkul"
@@ -34,9 +32,8 @@ APPS=(
 [ "$(id -u)" = 0 ] || { echo "must run as root (docker volume data is root-owned): sudo $0" >&2; exit 1; }
 
 # Apps this script has stopped and not started again yet. A run killed midway
-# would otherwise leave one down until someone noticed, and for adguard that
-# means no DNS for the whole house, so the trap below restarts them whatever
-# happens.
+# would otherwise leave one down until someone noticed, so the trap below
+# restarts them whatever happens.
 STOPPED=()
 
 # Half-built archive of the app being worked on right now.
