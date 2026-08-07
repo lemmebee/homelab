@@ -20,10 +20,9 @@ homelab/
 │   ├── backup.sh            # weekly per-app data archive
 │   └── homelab-backup.*     # systemd service + timer for it (make backup-install)
 ├── .env.example        # secrets + host settings referenced by apps (copy to .env)
-├── data/               # gitignored app state kept on the host (adguard config)
+├── data/               # gitignored app state kept on the host
 └── apps/
     ├── _template.yaml  # copy this to add a new app
-    ├── adguard.yaml    # adguard.localhost      -> AdGuard Home (LAN DNS filtering)
     ├── blob.yaml       # blob.localhost         -> Django scratchpad (gunicorn)
     ├── entrypoint.yaml # entrypoint.localhost   -> React/Vite planner (node)
     ├── kashkul.yaml    # kashkul.localhost      -> Astro blog (node)
@@ -86,74 +85,6 @@ runs the Astro dev server, whose Vite host check rejects unknown hosts with a
 
 Traefik dashboard: http://traefik.localhost
 
-## Ad blocking (AdGuard Home)
-
-`adguard` runs [AdGuard Home](https://adguard.com/adguard-home/overview.html) as
-the DNS server for the whole house. Any device that resolves through it gets ads,
-trackers and telemetry dropped at the DNS layer, with nothing installed on the
-device itself. Admin UI: http://adguard.localhost (`adguard.local` from the LAN).
-
-Filter lists enabled: AdGuard DNS filter, AdGuard Tracking Protection, AdAway,
-Peter Lowe's list, and HaGeZi Multi PRO. Upstreams are Quad9 and Cloudflare over
-DNS-over-HTTPS, so the ISP no longer sees the queries.
-
-### Port 53 and systemd-resolved
-
-`systemd-resolved` already owns `127.0.0.53:53` on this host, and a wildcard
-`0.0.0.0:53` bind collides with it. So the container publishes port 53 on the
-host's **LAN address only**, taken from `DNS_BIND_IP` in `.env`:
-
-```sh
-make dns-ip     # prints the DNS_BIND_IP= line to paste into .env
-make dns-test   # sanity check: a normal name resolves, a known ad domain does not
-```
-
-Give this machine a **DHCP reservation** on the router, otherwise a new lease
-changes the address and both `.env` and every client's DNS setting go stale.
-
-### Pointing devices at it
-
-**Whole network, one change**: in the router admin (`http://192.168.1.254`),
-set the DHCP-advertised DNS server to this host's LAN IP and remove the others.
-Every phone, laptop and TV picks it up on its next lease renewal. If the router
-refuses to advertise a LAN DNS server, set it per device instead (WiFi settings
-→ configure DNS → manual).
-
-**This host**: send `systemd-resolved` upstream to AdGuard, on whichever
-NetworkManager connection holds the default route:
-
-```sh
-sudo nmcli con mod "Wired connection 1" ipv4.dns "192.168.1.19" ipv4.ignore-auto-dns yes
-sudo nmcli con up "Wired connection 1"
-resolvectl status | grep -A2 'DNS Servers'
-```
-
-Undo with `ipv4.ignore-auto-dns no` and an empty `ipv4.dns`.
-
-Note the coupling: with the host resolving through the container, `make down`
-leaves this machine without DNS. `restart: unless-stopped` covers reboots, but
-keep that in mind before stopping the stack.
-
-### What this does not block: YouTube ads
-
-DNS filtering cannot remove YouTube ads. YouTube serves ad segments from the
-same `googlevideo.com` hosts, over the same TLS connection, as the video itself,
-so there is no hostname to block that does not also break playback. This is a
-limit of every DNS blocker (AdGuard Home, Pi-hole, NextDNS), not of this setup.
-
-Removing YouTube ads needs a client-side blocker, one per device:
-
-| Device            | What works                                                       |
-|-------------------|------------------------------------------------------------------|
-| Desktop browser   | [uBlock Origin](https://github.com/gorhill/uBlock) (Firefox best) |
-| Android           | Firefox + uBlock Origin, or [NewPipe](https://newpipe.net) / Grayjay |
-| iOS / iPadOS      | Brave browser, or Safari + the AdGuard content blocker            |
-| Android TV / Fire | [SmartTube](https://github.com/yuliskov/SmartTube)                |
-
-AdGuard Home still earns its keep everywhere else: ads and trackers in other
-apps, on smart TVs, in games, and on every website, including sites where a
-browser extension is not an option.
-
 ## Prerequisites
 
 Docker Engine + compose plugin. Not installed on this machine yet — on CachyOS/Arch:
@@ -167,7 +98,7 @@ sudo usermod -aG docker $USER   # then re-login so `docker` works without sudo
 ## Usage
 
 ```sh
-cp .env.example .env      # fill DEEPL_API_KEY, DNS_BIND_IP (see `make dns-ip`)
+cp .env.example .env      # fill DEEPL_API_KEY
 make up                   # build + start proxy and all apps
 make ps                   # status
 make logs app=kashkul     # tail one app (omit app= for all)
@@ -177,7 +108,6 @@ Then open:
 
 | App        | This machine                | Phone / LAN              |
 |------------|-----------------------------|--------------------------|
-| adguard    | http://adguard.localhost    | http://adguard.local     |
 | blob       | http://blob.localhost       | http://blob.local        |
 | entrypoint | http://entrypoint.localhost | http://entrypoint.local  |
 | kashkul    | http://kashkul.localhost    | http://kashkul.local     |
@@ -201,10 +131,8 @@ This rebuilds the image and recreates only that container.
 `scripts/backup.sh` archives every app's data once a week and keeps the **last
 7 archives** per app. Each app's backups land in a `backups/` dir next to that
 app's source (`../blob/backups/`, `../ouioui/backups/`, `../kashkul/backups/`),
-so an app and its data stay together. `adguard` is the exception: it is a
-pulled image with no source repo, so its backups live here in `./backups/`.
-Every `backups/` dir gets a self-ignoring `.gitignore`, so archives never show
-up in `git status`.
+so an app and its data stay together. Every `backups/` dir gets a self-ignoring
+`.gitignore`, so archives never show up in `git status`.
 
 What gets archived is read from the containers themselves: **every read-write
 mount** a container has, named volume or bind mount. Nothing to keep in sync
@@ -329,7 +257,4 @@ If the app has no Dockerfile, add one to its source dir first (see
   in the `tldraw-data` volume at `/data`. Set `TLDRAW_LICENSE_KEY` in `.env`
   to drop the "get a license" notice; it is a build arg, so it needs
   `make rollout app=tldraw` rather than a restart.
-- **adguard** keeps its config and query log in `./data/adguard` (bind mount,
-  gitignored), so `make clean` does not wipe the filter setup. It is the only
-  app that publishes a host port besides traefik.
 - `make clean` removes volumes and **destroys app data** — use with care.

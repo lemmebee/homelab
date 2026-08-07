@@ -1,6 +1,6 @@
 DC := docker compose
 
-.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status dns-ip dns-test backup backup-install backup-status
+.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status backup backup-install backup-status
 
 up:            ## Start proxy + all apps
 	$(DC) up -d
@@ -34,16 +34,6 @@ mdns-install:  ## Publish *.local names on the LAN at boot (needs sudo, once)
 
 mdns-status:   ## Show the mDNS alias service state
 	systemctl status homelab-mdns.service --no-pager
-
-dns-ip:        ## Print the DNS_BIND_IP line to put in .env (this host's LAN IP)
-	@echo "DNS_BIND_IP=$$(ip -4 -o route get 1.1.1.1 | awk '{print $$7}')"
-
-dns-test:      ## Check AdGuard answers and filters. host=<name> to test one name
-	@ip=$$(grep -E '^DNS_BIND_IP=' .env | cut -d= -f2); \
-	echo "resolving via $$ip"; \
-	dig +short @$$ip $(or $(host),example.com); \
-	echo "blocked sample (expect 0.0.0.0 or empty):"; \
-	dig +short @$$ip doubleclick.net
 
 backup:        ## Back up all app data now (stops each app for a few seconds)
 	sudo scripts/backup.sh

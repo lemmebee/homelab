@@ -5,7 +5,6 @@
 # Each app lives in apps/<name>.yaml and is pulled in via include below.
 # Add a new app: copy apps/_template.yaml, edit it, add it to this list.
 include:
-  - apps/adguard.yaml
   - apps/blob.yaml
   - apps/entrypoint.yaml
   - apps/kashkul.yaml
