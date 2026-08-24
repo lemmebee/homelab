@@ -1,6 +1,7 @@
 DC := docker compose
+FRFIX_DIR := $(CURDIR)/../frfix
 
-.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status backup backup-install backup-status
+.PHONY: up down restart ps logs rollout build pull clean mdns-install mdns-status backup backup-install backup-status frfix-install frfix-status frfix-logs frfix-restart
 
 up:            ## Start proxy + all apps
 	$(DC) up -d
@@ -47,6 +48,20 @@ backup-install: ## Install the weekly backup timer (needs sudo, once)
 backup-status: ## Show next backup run and the last result
 	@systemctl list-timers homelab-backup.timer --no-pager
 	@systemctl status homelab-backup.service --no-pager || true
+
+frfix-install: ## Install the frfix French autocorrect daemon (once, per machine)
+	@test -x "$(FRFIX_DIR)/setup.sh" || (echo "frfix checkout not found at $(FRFIX_DIR)"; exit 1)
+	"$(FRFIX_DIR)/setup.sh"
+	systemctl --user enable --now frfix
+
+frfix-status:  ## Show the frfix daemon state
+	@systemctl --user status frfix --no-pager || true
+
+frfix-logs:    ## Tail the frfix daemon log
+	journalctl --user -u frfix -f
+
+frfix-restart: ## Restart the frfix daemon (after editing its config)
+	systemctl --user restart frfix
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
