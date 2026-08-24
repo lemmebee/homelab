@@ -215,6 +215,29 @@ To restore a mount to exactly its archived state, empty the target first.
 The script needs root (named-volume data under `/var/lib/docker/volumes` is
 root-owned), which is why `make backup` calls `sudo`.
 
+## Desktop services
+
+Not everything the homelab runs is a container. **frfix** (`../frfix`) is a
+French autocorrect daemon: it reads the keyboard through `/dev/input` and types
+corrections into whichever window has focus, so it needs the desktop session
+rather than the Docker network. It has no port and nothing to route, which is
+why it is a systemd **user** service instead of an entry in `compose.yaml`.
+
+It is managed from here anyway, so there is one place to start and inspect
+everything this machine runs:
+
+```
+make frfix-install   # one time: deps, venv, systemd user unit, enable at login
+make frfix-status    # is it running?
+make frfix-logs      # follow it
+make frfix-restart   # after editing ~/.config/frfix/frfix.toml
+```
+
+Unlike the `homelab-*` units, this one is a *user* unit (`systemctl --user`,
+no sudo) and is tied to `graphical-session.target`, so it starts and stops with
+the desktop rather than with the machine. It stays idle until the keyboard is
+switched to a French layout.
+
 ## Add a new app
 
 1. `cp apps/_template.yaml apps/myapp.yaml`
